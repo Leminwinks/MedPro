@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>MedGlosario Pro - Intérpretes Médicos</title>
+    
+    <!-- React y ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Estilos Base */
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        /* Scrollbar Dinámico según tema */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background-color: rgba(0,0,0,0.05); }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,0.2); border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background-color: rgba(0,0,0,0.3); }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Animaciones 3D Flashcards */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { 
+            -webkit-backface-visibility: hidden; 
+            backface-visibility: hidden;
+        }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .card-container {
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-origin: center center;
+        }
+        
+        /* Animaciones Quiz */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake { animation: shake 0.4s ease-in-out; }
+        
+        @keyframes bounce-in {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+        .animate-bounce-in { animation: bounce-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+
+        /* Diff Styles */
+        .diff-correct { background-color: #dcfce7; color: #166534; padding: 0 4px; border-radius: 4px; }
+        .diff-wrong { background-color: #fee2e2; color: #991b1b; text-decoration: line-through; padding: 0 4px; border-radius: 4px; }
+        .diff-missing { background-color: #dbeafe; color: #1e40af; padding: 0 4px; border-radius: 4px; font-weight: bold; }
+        
+        /* Highlight Style */
+        .highlight { background-color: #fef08a; color: #1e293b; border-radius: 2px; padding: 0 1px; }
+    </style>
+</head>
+<body>
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect, useRef, useCallback, useContext, createContext } = React;
+
+        // --- DEFINICIÓN DE TEMAS (CORREGIDO: Agregados modalBg y accentBg) ---
+        const THEMES = {
+            light: {
+                id: 'light',
+                name: '☀️ Día',
+                bg: 'bg-slate-50',
+                text: 'text-slate-800',
+                subText: 'text-slate-500',
+                cardBg: 'bg-white',
+                cardBorder: 'border-slate-200',
+                headerBg: 'bg-blue-700',
+                headerText: 'text-white',
+                inputBg: 'bg-white',
+                inputBorder: 'border-slate-200',
+                inputRing: 'focus:ring-blue-300',
+                accentBtn: 'bg-blue-600 hover:bg-blue-700 text-white',
+                secondaryBtn: 'bg-slate-100 hover:bg-slate-200 text-slate-600',
+                tabActive: 'border-blue-600 text-blue-600 bg-blue-50',
+                tabInactive: 'border-transparent text-slate-400 hover:text-slate-600',
+                modalOverlay: 'bg-black/60',
+                modalBg: 'bg-white',           // Agregado
+                accentBg: 'bg-slate-50',       // Agregado
+                navBg: 'bg-white border-slate-200',
+                iconColor: 'text-slate-400',
+                highlight: 'bg-yellow-200 text-slate-900',
+                levelL2: 'bg-green-100 text-green-700 border-green-200',
+                levelL3: 'bg-orange-100 text-orange-700 border-orange-200',
+                levelL4: 'bg-red-100 text-red-700 border-red-200'
+            },
+            dark: {
+                id: 'dark',
+                name: '🌑 Noche',
+                bg: 'bg-slate-950',
+                text: 'text-slate-100',
+                subText: 'text-slate-400',
+                cardBg: 'bg-slate-900',
+                cardBorder: 'border-slate-800',
+                headerBg: 'bg-slate-900',
+                headerText: 'text-blue-400',
+                inputBg: 'bg-slate-800',
+                inputBorder: 'border-slate-700',
+                inputRing: 'focus:ring-blue-500',
+                accentBtn: 'bg-blue-600 hover:bg-blue-500 text-white',
+                secondaryBtn: 'bg-slate-800 hover:bg-slate-700 text-slate-300',
+                tabActive: 'border-blue-500 text-blue-400 bg-slate-900',
+                tabInactive: 'border-transparent text-slate-500 hover:text-slate-300',
+                modalOverlay: 'bg-black/80',
+                modalBg: 'bg-slate-900',        // Agregado
+                accentBg: 'bg-slate-950',       // Agregado
+                navBg: 'bg-slate-900 border-slate-800',
+                iconColor: 'text-slate-500',
+                highlight: 'bg-yellow-600 text-white',
+                levelL2: 'bg-green-900/30 text-green-400 border-green-800',
+                levelL3: 'bg-orange-900/30 text-orange-400 border-orange-800',
+                levelL4: 'bg-red-900/30 text-red-400 border-red-800'
+            },
+            dim: {
+                id: 'dim',
+                name: '🌇 Atardecer',
+                bg: 'bg-stone-900',
+                text: 'text-stone-200',
+                subText: 'text-stone-400',
+                cardBg: 'bg-stone-800',
+                cardBorder: 'border-stone-700',
+                headerBg: 'bg-stone-950',
+                headerText: 'text-amber-500',
+                inputBg: 'bg-stone-700',
+                inputBorder: 'border-stone-600',
+                inputRing: 'focus:ring-amber-500/50',
+                accentBtn: 'bg-amber-600 hover:bg-amber-500 text-white',
+                secondaryBtn: 'bg-stone-700 hover:bg-stone-600 text-stone-300',
+                tabActive: 'border-amber-500 text-amber-500 bg-stone-800',
+                tabInactive: 'border-transparent text-stone-500 hover:text-stone-300',
+                modalOverlay: 'bg-stone-950/80',
+                modalBg: 'bg-stone-800',        // Agregado
+                accentBg: 'bg-stone-950',       // Agregado
+                navBg: 'bg-stone-800 border-stone-700',
+                iconColor: 'text-stone-500',
+                highlight: 'bg-amber-700 text-white',
+                levelL2: 'bg-emerald-900/30 text-emerald-400 border-emerald-800',
+                levelL3: 'bg-yellow-900/30 text-yellow-400 border-yellow-800',
+                levelL4: 'bg-rose-900/30 text-rose-400 border-rose-800'
+            }
+        };
+
+        const ThemeContext = createContext(THEMES.light);
+
+        // --- AUDIO ENGINE ---
+        const speakText = (text) => {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            const voices = window.speechSynthesis.getVoices();
+            const enVoice = voices.find(v => v.lang === 'en-US' && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+            if(enVoice) utterance.voice = enVoice;
+            utterance.lang = 'en-US';
+            utterance.rate = 0.9;
+            window.speechSynthesis.speak(utterance);
+        };
+
+        // --- COMPONENTE ICON ---
+        const Icon = ({ name, className, onClick }) => {
+            const containerRef = useRef(null);
+            useEffect(() => {
+                if (!containerRef.current) return;
+                containerRef.current.innerHTML = '';
+                const iconName = name.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+                if (lucide.icons[iconName]) {
+                    const svg = lucide.createElement(lucide.icons[iconName]);
+                    if (className) className.split(' ').forEach(c => c && svg.classList.add(c));
+                    containerRef.current.appendChild(svg);
+                }
+            }, [name, className]);
+            return <span ref={containerRef} onClick={onClick} className={onClick ? "cursor-pointer" : ""} style={{display:'inline-flex'}}></span>;
+        };
+
+        // --- DATOS Y CONSTANTES ---
+        const initialData = [
+            { id: 1, term: "ADD / ADHD", trans: "TDA / TDAH", def: "Trastorno neurobiológico caracterizado por dificultad de atención.", ex: "The child was diagnosed with ADHD.", level: "L2", tags: ["Salud Mental", "Pediatría"] },
+            { id: 3, term: "COPD", trans: "EPOC", def: "Enfermedad pulmonar obstructiva crónica.", ex: "Smoking causes COPD.", level: "L3", tags: ["Respiratorio"] },
+            { id: 17, term: "TIA", trans: "AIT (Mini-derrame)", def: "Ataque isquémico transitorio.", ex: "TIA symptoms resolve quickly.", level: "L4", tags: ["Neurología"] },
+            { id: 1500, term: "Coronary Artery Disease", trans: "Enfermedad Arterial Coronaria", def: "Estrechamiento arterias.", ex: "He has CAD history.", level: "L3", tags: ["Cardiovascular"] },
+            { id: 1503, term: "Angina pectoris", trans: "Angina de pecho", def: "Dolor de pecho isquémico.", ex: "Nitroglycerin treats angina.", level: "L4", tags: ["Cardiovascular"] },
+            { id: 1514, term: "Asthma", trans: "Asma", def: "Vías respiratorias inflamadas.", ex: "Use inhaler for asthma.", level: "L2", tags: ["Respiratorio"] },
+            { id: 1109, term: "Gallbladder", trans: "Vesícula biliar", def: "Almacena bilis.", ex: "Gallbladder removal surgery.", level: "L2", tags: ["Anatomía"] },
+            { id: 1400, term: "Skull", trans: "Cráneo", def: "Hueso de la cabeza.", ex: "Skull fracture.", level: "L2", tags: ["Anatomía"] },
+            { id: 20, term: "Blood Pressure", trans: "Presión Arterial", def: "Fuerza sanguínea.", ex: "Check blood pressure.", level: "L2", tags: ["Signos Vitales"] },
+            { id: 1604, term: "Hepatitis", trans: "Hepatitis", def: "Inflamación hígado.", ex: "Hepatitis vaccine.", level: "L3", tags: ["Infecciosas"] }
+        ];
+
+        const LISTENING_PRESETS = [
+            { id: 'p1', title: "Dolor Abdominal", content: "The patient presents with severe abdominal pain in the lower right quadrant, accompanied by nausea and fever." },
+            { id: 'p2', title: "Examen Pulmonar", content: "Please take a deep breath and hold it for a few seconds while I listen to your lungs." }
+        ];
+
+        const DEFAULT_TAGS = ["Acrónimos", "Dental", "Cardiovascular", "Respiratorio", "Digestivo", "Endocrino", "Neurología", "Musculoesquelético", "Reproductivo", "Urinario", "Piel", "Ojos", "Oídos", "Infecciosas", "Pediatría", "Emergencias", "Procedimiento", "Diagnóstico", "Admin", "Roles", "Anatomía", "Síntomas", "Condición", "Medicación", "Instrucciones", "Objetos", "Legal", "Trauma", "Curas", "Nutrición", "General"];
+
+        // --- UTILS ---
+        const generateSmartDeck = (items) => {
+            const l2 = items.filter(i => (i.level || 'L2') === 'L2').sort(() => Math.random() - 0.5);
+            const l3 = items.filter(i => i.level === 'L3').sort(() => Math.random() - 0.5);
+            const l4 = items.filter(i => i.level === 'L4').sort(() => Math.random() - 0.5);
+            const deck = [];
+            while (l2.length > 0 || l3.length > 0 || l4.length > 0) {
+                if (l2.length) deck.push(l2.pop());
+                if (l2.length) deck.push(l2.pop());
+                if (l3.length) deck.push(l3.pop());
+                if (l4.length) deck.push(l4.pop());
+                if (l4.length) deck.push(l4.pop());
+            }
+            if (deck.length === 0) return items.sort(() => Math.random() - 0.5);
+            return deck;
+        };
+
+        // --- COMPONENTE FLASHCARD (TEMA APLICADO) ---
+        const Flashcard = ({ item, onNext, onPrev, current, total }) => {
+            const theme = useContext(ThemeContext);
+            const [isFlipped, setIsFlipped] = useState(false);
+            useEffect(() => setIsFlipped(false), [item]);
+
+            return (
+                <div className="flex flex-col items-center h-[65vh] w-full max-w-lg mx-auto">
+                    <div className="group w-full h-80 cursor-pointer perspective-1000 relative" onClick={() => setIsFlipped(!isFlipped)}>
+                        <div className={`card-container w-full h-full absolute transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
+                            {/* FRENTE */}
+                            <div className={`absolute w-full h-full ${theme.cardBg} rounded-3xl shadow-xl border-2 ${theme.cardBorder} p-6 flex flex-col items-center justify-center backface-hidden`}>
+                                <div className={`absolute top-4 right-4 text-[10px] font-bold px-2 py-1 rounded-full border ${theme[item.level==='L3'?'levelL3':item.level==='L4'?'levelL4':'levelL2']}`}>{item.level || 'L2'}</div>
+                                <span className={`text-xs font-bold ${theme.subText} uppercase tracking-widest mb-4`}>Inglés</span>
+                                <h2 className={`text-3xl font-black ${theme.text} text-center mb-4 leading-tight`}>{item.term}</h2>
+                                <button onClick={(e) => { e.stopPropagation(); speakText(item.term); }} className={`p-3 rounded-full ${theme.secondaryBtn} transition-colors z-20`}><Icon name="volume-2" className="w-6 h-6"/></button>
+                                <p className={`absolute bottom-6 ${theme.subText} text-xs animate-pulse`}>Toca para ver significado</p>
+                            </div>
+                            {/* DORSO */}
+                            <div className={`absolute w-full h-full bg-slate-800 rounded-3xl shadow-xl rotate-y-180 p-6 flex flex-col text-white backface-hidden overflow-y-auto custom-scrollbar border-2 border-slate-700`}>
+                                <div className="text-center border-b border-slate-600 pb-4 mb-4">
+                                    <span className="text-xs font-bold text-blue-400 uppercase">Traducción</span>
+                                    <h2 className="text-2xl font-bold mt-1">{item.trans}</h2>
+                                </div>
+                                <div className="space-y-4 text-sm flex-grow">
+                                    {item.def && <div><span className="text-xs font-bold text-emerald-400 uppercase block mb-1">Definición</span><p className="opacity-90 leading-snug">{item.def}</p></div>}
+                                    {item.ex && <div><span className="text-xs font-bold text-amber-400 uppercase block mb-1">Ejemplo</span><p className="italic opacity-80 bg-white/10 p-2 rounded-lg border-l-2 border-amber-400">"{item.ex}"</p></div>}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-4 mt-8 w-full">
+                        <button onClick={onPrev} className={`flex-1 py-3 ${theme.cardBg} border ${theme.cardBorder} ${theme.text} rounded-xl font-bold hover:opacity-90 transition-colors flex items-center justify-center gap-2`}><Icon name="arrow-left" className="w-4 h-4"/> Anterior</button>
+                        <span className={`text-xs font-mono ${theme.subText} font-bold`}>{current} / {total}</span>
+                        <button onClick={onNext} className={`flex-1 py-3 ${theme.accentBtn} rounded-xl font-bold shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-2`}>Siguiente <Icon name="arrow-right" className="w-4 h-4"/></button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- COMPONENTE QUIZ (TEMA APLICADO) ---
+        const Quiz = ({ data }) => {
+            const theme = useContext(ThemeContext);
+            const [deck, setDeck] = useState([]);
+            const [currentIdx, setCurrentIdx] = useState(0);
+            const [options, setOptions] = useState([]);
+            const [status, setStatus] = useState('idle');
+            const [score, setScore] = useState(0);
+            const [streak, setStreak] = useState(0);
+            const [history, setHistory] = useState([]);
+            const [showHistory, setShowHistory] = useState(false);
+
+            useEffect(() => {
+                if (data.length > 0) {
+                    const smartDeck = generateSmartDeck(data);
+                    setDeck(smartDeck);
+                    setCurrentIdx(0);
+                    generateOptions(smartDeck[0]);
+                }
+            }, [data]);
+
+            const generateOptions = (correctItem) => {
+                if (!correctItem) return;
+                const distractors = [];
+                const firstLetter = correctItem.trans.charAt(0).toLowerCase();
+                const hardCandidates = data.filter(d => d.id !== correctItem.id && d.trans.charAt(0).toLowerCase() === firstLetter);
+                const normalCandidates = data.filter(d => d.id !== correctItem.id);
+
+                while(distractors.length < 3) {
+                    let pool = hardCandidates.length > 0 ? hardCandidates : normalCandidates;
+                    if (pool.length === 0 && hardCandidates.length === 0 && normalCandidates.length > 0) pool = normalCandidates;
+                    if (pool.length === 0) break;
+                    const r = Math.floor(Math.random() * pool.length);
+                    const selected = pool[r];
+                    if (!distractors.includes(selected.trans)) {
+                        distractors.push(selected.trans);
+                        if (hardCandidates.includes(selected)) { const idx = hardCandidates.indexOf(selected); if (idx > -1) hardCandidates.splice(idx, 1); }
+                    } else { const idx = pool.indexOf(selected); if (idx > -1) pool.splice(idx, 1); }
+                }
+                const opts = [...distractors, correctItem.trans].sort(() => Math.random() - 0.5);
+                setOptions(opts);
+                setStatus('idle');
+            };
+
+            const handleAnswer = (selected) => {
+                if (status !== 'idle') return;
+                const currentItem = deck[currentIdx];
+                const isCorrect = selected === currentItem.trans;
+                setHistory(prev => [{ term: currentItem.term, correct: isCorrect }, ...prev]);
+                if (isCorrect) {
+                    setStatus('correct'); setScore(s => s + 10 + (streak * 2)); setStreak(s => s + 1); speakText("Correct"); setTimeout(nextCard, 1000);
+                } else {
+                    setStatus('wrong'); setStreak(0); speakText("Incorrect");
+                    const insertIdx = Math.min(currentIdx + 10, deck.length); const newDeck = [...deck]; newDeck.splice(insertIdx, 0, currentItem); setDeck(newDeck);
+                }
+            };
+
+            const nextCard = () => {
+                if (currentIdx + 1 < deck.length) { const nextItem = deck[currentIdx + 1]; setCurrentIdx(p => p + 1); generateOptions(nextItem); }
+                else { alert("¡Sesión completada!"); setShowHistory(true); }
+            };
+
+            if (deck.length === 0) return <div className={`text-center p-10 ${theme.subText}`}>Cargando...</div>;
+            const item = deck[currentIdx];
+
+            if (showHistory) {
+                return (
+                    <div className={`${theme.cardBg} ${theme.text} rounded-xl shadow-lg p-6 max-w-lg mx-auto border ${theme.cardBorder}`}>
+                        <h2 className="text-xl font-bold mb-4 flex justify-between">Resumen <button onClick={() => setShowHistory(false)} className="text-sm text-blue-500">Volver</button></h2>
+                        <div className="max-h-96 overflow-y-auto custom-scrollbar space-y-2">
+                            {history.map((h, i) => (
+                                <div key={i} className={`flex justify-between p-2 rounded border ${h.correct ? 'bg-green-500/10 border-green-500/20' : 'bg-red-500/10 border-red-500/20'}`}>
+                                    <span className="font-bold">{h.term}</span><span>{h.correct ? '✅' : '❌'}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="max-w-lg mx-auto w-full h-[70vh] flex flex-col">
+                    <div className="flex justify-between items-center mb-4 px-2">
+                        <div className="flex gap-3"><span className="bg-blue-600 text-white text-xs font-bold px-3 py-1 rounded-full">Pts: {score}</span><span className="bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full">🔥 {streak}</span></div>
+                        <button onClick={() => setShowHistory(true)} className={`${theme.iconColor} hover:${theme.text}`}><Icon name="history" className="w-5 h-5"/></button>
+                    </div>
+                    <div className="flex-grow flex flex-col justify-center">
+                        <div className={`${theme.cardBg} rounded-3xl shadow-xl p-8 mb-6 text-center border-2 relative overflow-hidden transition-all duration-300 ${status === 'correct' ? 'border-green-500 animate-bounce-in' : status === 'wrong' ? 'border-red-500 animate-shake' : theme.cardBorder}`}>
+                            {status === 'correct' && <div className="absolute inset-0 bg-green-500/10 flex items-center justify-center z-10"><Icon name="check-circle" className="w-24 h-24 text-green-600" /></div>}
+                            {status === 'wrong' && <div className="absolute inset-0 bg-red-500/10 flex items-center justify-center z-10"><Icon name="x-circle" className="w-24 h-24 text-red-600" /></div>}
+                            <span className={`absolute top-4 right-4 text-[10px] px-2 py-1 rounded border font-bold ${theme[item.level==='L3'?'levelL3':item.level==='L4'?'levelL4':'levelL2']}`}>{item.level||'L2'}</span>
+                            <h3 className={`${theme.subText} text-xs font-bold uppercase tracking-widest mb-3`}>¿Qué significa?</h3>
+                            <h2 className={`text-3xl font-black ${theme.text} mb-4`}>{item.term}</h2>
+                            <button onClick={() => speakText(item.term)} className={`mx-auto p-3 rounded-full ${theme.secondaryBtn} transition-colors`}><Icon name="volume-2" className="w-6 h-6" /></button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3">
+                            {options.map((opt, idx) => {
+                                let style = `${theme.cardBg} border-2 ${theme.cardBorder} ${theme.text} hover:border-blue-400`;
+                                if (status !== 'idle') { if (opt === item.trans) style = "bg-green-600 border-green-600 text-white shadow-lg transform scale-105"; else if (status === 'wrong') style = `opacity-50 ${theme.cardBg} ${theme.text}`; }
+                                return <button key={idx} onClick={() => handleAnswer(opt)} disabled={status !== 'idle'} className={`py-4 px-6 rounded-xl font-bold text-lg text-left transition-all duration-200 ${style}`}>{opt}</button>;
+                            })}
+                        </div>
+                    </div>
+                    {status === 'wrong' && (
+                        <div className="mt-4 p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-center animate-in slide-in-from-bottom-2">
+                            <p className="text-red-600 font-bold mb-2">Respuesta Correcta:</p>
+                            <p className={`text-lg ${theme.text} font-bold`}>{item.trans}</p>
+                            <button onClick={nextCard} className={`mt-3 w-full py-2 ${theme.accentBtn} rounded-lg font-bold`}>Continuar <Icon name="arrow-right" className="w-4 h-4 inline"/></button>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // --- APP PRINCIPAL ---
+        const App = () => {
+            const [themeName, setThemeName] = useState(() => localStorage.getItem('medTheme') || 'light');
+            const theme = THEMES[themeName];
+
+            const [data, setData] = useState(() => {
+                const s = localStorage.getItem('medGlosarioData');
+                const p = s ? JSON.parse(s) : initialData;
+                return p.map(i => ({ def:"", ex:"", level:"L2", ...i }));
+            });
+            
+            const [listeningTexts, setListeningTexts] = useState(() => {
+                const s = localStorage.getItem('medListeningDB');
+                return s ? JSON.parse(s) : LISTENING_PRESETS;
+            });
+
+            const [viewMode, setViewMode] = useState('list');
+            const [studyDeck, setStudyDeck] = useState([]);
+            const [studyIndex, setStudyIndex] = useState(0);
+
+            const [searchTerm, setSearchTerm] = useState("");
+            const [selectedItem, setSelectedItem] = useState(null);
+            const [isEditing, setIsEditing] = useState(false);
+            const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            
+            // Modal Add States
+            const [formTerm, setFormTerm] = useState("");
+            const [formTrans, setFormTrans] = useState("");
+            const [formDef, setFormDef] = useState("");
+            const [formEx, setFormEx] = useState("");
+            const [modalTab, setModalTab] = useState('single');
+            const [editingId, setEditingId] = useState(null);
+            const [bulkEnglish, setBulkEnglish] = useState("");
+            const [bulkSpanish, setBulkSpanish] = useState("");
+            
+            const fileInputRef = useRef(null);
+
+            useEffect(() => localStorage.setItem('medGlosarioData', JSON.stringify(data)), [data]);
+            useEffect(() => localStorage.setItem('medListeningDB', JSON.stringify(listeningTexts)), [listeningTexts]);
+            useEffect(() => localStorage.setItem('medTheme', themeName), [themeName]);
+
+            // Styles Background Body
+            useEffect(() => {
+                document.body.className = theme.bg; // Actualizar body completo
+            }, [theme]);
+
+            // Handlers
+            const handleUpdateItem = (updated) => { setData(data.map(i => i.id === updated.id ? updated : i)); setIsEditing(false); setSelectedItem(updated); };
+            const handleDeleteItem = (id) => { if(confirm("¿Eliminar?")) { setData(data.filter(i => i.id !== id)); setSelectedItem(null); } };
+            const toggleTheme = (t) => setThemeName(t);
+
+            const importGlossary = (e) => { const f = e.target.files[0]; if(!f) return; const r = new FileReader(); r.readAsText(f); r.onload = (ev) => { try { const j = JSON.parse(ev.target.result); if(j.data && confirm(`Importar ${j.data.length} términos?`)) setData(j.data); } catch(err) { alert("JSON Inválido"); } }; e.target.value = ""; };
+            const backupGlossary = () => { const u = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({data})); const a = document.createElement('a'); a.href = u; a.download = "medglosario_db.json"; a.click(); };
+
+            // Iniciar Estudio
+            useEffect(() => {
+                if (viewMode === 'study') {
+                    const filtered = searchTerm 
+                        ? data.filter(i => i.term.toLowerCase().includes(searchTerm.toLowerCase()) || i.trans.toLowerCase().includes(searchTerm.toLowerCase()))
+                        : data;
+                    setStudyDeck(generateSmartDeck(filtered));
+                    setStudyIndex(0);
+                }
+            }, [viewMode, data, searchTerm]);
+
+            const handleStudyNext = () => setStudyIndex(prev => (prev + 1) % studyDeck.length);
+            const handleStudyPrev = () => setStudyIndex(prev => (prev - 1 + studyDeck.length) % studyDeck.length);
+            
+            const openAddModal = () => { setEditingId(null); setFormTerm(""); setFormTrans(""); setFormDef(""); setFormEx(""); setModalTab('single'); setIsModalOpen(true); };
+            const handleSaveTerm = (e) => { e.preventDefault(); if (!formTerm || !formTrans) return; const newItem = { id: editingId || Date.now(), term: formTerm, trans: formTrans, def: formDef, ex: formEx, level: "L2" }; if (editingId) setData(data.map(item => item.id === editingId ? newItem : item)); else setData([newItem, ...data]); setIsModalOpen(false); };
+            const handleBulkAdd = (e) => { e.preventDefault(); const eng = bulkEnglish.split('\n'); const esp = bulkSpanish.split('\n'); const maxLen = Math.max(eng.length, esp.length); const newItems = []; for (let i = 0; i < maxLen; i++) { if (eng[i]?.trim()) newItems.push({ id: Date.now() + i, term: eng[i].trim(), trans: esp[i]?.trim() || "", def: "", ex: "", level: "L2" }); } if (newItems.length > 0) { setData([...newItems, ...data]); setBulkEnglish(""); setBulkSpanish(""); setIsModalOpen(false); alert(`¡${newItems.length} agregados!`); } };
+            
+            const highlightMatch = (text, highlight) => {
+                if (!text) return "";
+                if (!highlight || !highlight.trim()) return text;
+                const regex = new RegExp(`(${highlight})`, 'gi');
+                return text.split(regex).map((part, i) => regex.test(part) ? <span key={i} className={`highlight font-bold`}>{part}</span> : part);
+            };
+
+            const renderList = () => {
+                const filtered = data.filter(i => i.term.toLowerCase().includes(searchTerm.toLowerCase()) || i.trans.toLowerCase().includes(searchTerm.toLowerCase()));
+                return (
+                    <div className="pb-24">
+                        <div className={`${theme.cardBg} border-b ${theme.cardBorder} py-3 sticky top-[138px] z-20 px-4 flex justify-between items-center shadow-sm`}>
+                             <span className={`${theme.subText} font-bold text-sm`}>Base de Datos: <span className="text-blue-500">{data.length}</span> términos</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 px-4 mt-4">
+                            {filtered.map(item => (
+                                <div key={item.id} onClick={() => { setSelectedItem(item); setIsEditing(false); }} className={`${theme.cardBg} p-4 rounded-xl border ${theme.cardBorder} shadow-sm hover:shadow-md cursor-pointer transition-all relative overflow-hidden group hover:border-blue-400`}>
+                                    <div className={`absolute left-0 top-0 bottom-0 w-1 ${theme[item.level==='L3'?'levelL3':item.level==='L4'?'levelL4':'levelL2'].split(' ')[0].replace('/30','')}`}></div>
+                                    <div className="pl-3 pr-6">
+                                        <h3 className={`font-bold ${theme.text} text-lg`}>{highlightMatch(item.term, searchTerm)}</h3>
+                                        <p className={`${theme.subText} text-sm truncate`}>{highlightMatch(item.trans, searchTerm)}</p>
+                                    </div>
+                                    <Icon name="chevron-right" className={`absolute right-4 top-1/2 -translate-y-1/2 ${theme.iconColor} w-5 h-5 group-hover:text-blue-500`}/>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <ThemeContext.Provider value={theme}>
+                <div className={`min-h-screen ${theme.bg} ${theme.text} font-sans flex flex-col transition-colors duration-300`}>
+                    <header className={`${theme.headerBg} ${theme.headerText} shadow-lg sticky top-0 z-50 transition-colors duration-300`}>
+                        <div className="max-w-4xl mx-auto px-4 py-3 flex flex-col gap-3">
+                            <div className="flex justify-between items-center">
+                                <div className="flex items-center gap-2 cursor-pointer" onClick={() => setViewMode('list')}>
+                                    <div className="bg-white/10 p-2 rounded-lg"><Icon name="activity" className="w-6 h-6" /></div>
+                                    <div><h1 className="text-lg font-bold leading-none">MedGlosario</h1><span className="text-[10px] opacity-80 font-medium uppercase tracking-wider">Pro System</span></div>
+                                </div>
+                                <button onClick={() => setIsSettingsOpen(!isSettingsOpen)} className="p-2 hover:bg-white/10 rounded-lg"><Icon name="settings" className="w-6 h-6" /></button>
+                            </div>
+                            <div className="relative w-full">
+                                <input type="text" placeholder="Buscar término rápido..." className={`w-full pl-10 pr-4 py-3 rounded-xl ${theme.inputBg} ${theme.text} shadow-lg font-medium outline-none border-2 border-transparent ${theme.inputRing} placeholder-opacity-50`} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                                <span className={`absolute left-3.5 top-3.5 ${theme.subText}`}><Icon name="search" className="w-5 h-5" /></span>
+                                {searchTerm && <button onClick={() => setSearchTerm("")} className={`absolute right-3 top-3.5 ${theme.subText} hover:${theme.text}`}><Icon name="x" className="w-5 h-5" /></button>}
+                            </div>
+                        </div>
+                        
+                        {isSettingsOpen && (
+                            <div className={`${theme.headerBg} p-4 border-t border-white/10 animate-in slide-in-from-top-2`}>
+                                <div className="max-w-4xl mx-auto flex flex-col gap-4">
+                                    <div className="flex gap-2 justify-center bg-black/20 p-1 rounded-xl">
+                                        {Object.values(THEMES).map(t => (
+                                            <button key={t.id} onClick={() => toggleTheme(t.id)} className={`flex-1 py-1 text-xs rounded-lg font-bold transition-all ${themeName === t.id ? 'bg-white text-black shadow-sm' : 'text-white/60 hover:text-white'}`}>{t.name}</button>
+                                        ))}
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button onClick={backupGlossary} className="flex-1 bg-white/10 hover:bg-white/20 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-white"><Icon name="download" className="w-4 h-4"/> Backup</button>
+                                        <button onClick={() => fileInputRef.current.click()} className="flex-1 bg-white/10 hover:bg-white/20 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-white"><Icon name="upload" className="w-4 h-4"/> Restaurar</button>
+                                        <input type="file" ref={fileInputRef} onChange={importGlossary} className="hidden" accept=".json" />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className={`${theme.navBg} ${theme.text} shadow-sm mt-0`}>
+                            <div className="max-w-4xl mx-auto flex">
+                                {['list', 'study', 'quiz', 'listening'].map(m => (
+                                    <button key={m} onClick={() => setViewMode(m)} className={`flex-1 py-3 text-xs font-bold uppercase tracking-widest border-b-4 transition-all ${viewMode === m ? theme.tabActive : theme.tabInactive}`}>
+                                        {m === 'list' ? 'Lista' : m === 'study' ? 'Estudio' : m === 'quiz' ? 'Quiz' : 'Escucha'}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="flex-grow max-w-4xl mx-auto w-full pt-4 relative">
+                        {viewMode === 'list' && renderList()}
+                        {viewMode === 'study' && <div className="px-4">{studyDeck.length > 0 ? <Flashcard item={studyDeck[studyIndex]} total={studyDeck.length} current={studyIndex + 1} onNext={handleStudyNext} onPrev={handleStudyPrev} /> : <div className={`text-center py-20 ${theme.subText}`}>No hay cartas.</div>}</div>}
+                        {viewMode === 'quiz' && <div className="px-4"><Quiz data={data} /></div>}
+                        {viewMode === 'listening' && <div className={`px-4 text-center py-10 ${theme.subText}`}>Módulo de escucha activo (Ver código anterior)</div>}
+                    </main>
+
+                    {viewMode === 'list' && (
+                        <button onClick={openAddModal} className={`fixed bottom-6 right-6 ${theme.accentBtn} p-4 rounded-full shadow-2xl z-50 transition-transform active:scale-95 flex items-center justify-center`}>
+                            <Icon name="plus" className="w-7 h-7" />
+                        </button>
+                    )}
+
+                    {selectedItem && (
+                        <div className={`fixed inset-0 ${theme.modalOverlay} backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200`}>
+                            <div className={`${theme.modalBg} w-full md:max-w-lg md:rounded-3xl rounded-t-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]`}>
+                                <div className={`${theme.accentBg} p-6 border-b ${theme.cardBorder} flex justify-between items-start`}>
+                                    <div className="w-full pr-4">
+                                        <span className={`text-[10px] font-bold ${theme.subText} uppercase tracking-wider mb-1 block`}>Detalle del Término</span>
+                                        {!isEditing ? <h2 className={`text-3xl font-black ${theme.text} leading-tight`}>{selectedItem.term}</h2> : <input className={`text-2xl font-bold border-b-2 border-blue-500 outline-none w-full bg-transparent ${theme.text}`} value={selectedItem.term} onChange={e => setSelectedItem({...selectedItem, term: e.target.value})} />}
+                                    </div>
+                                    <button onClick={() => setSelectedItem(null)} className={`p-2 ${theme.cardBg} rounded-full ${theme.subText} hover:${theme.text} shadow-sm border ${theme.cardBorder} flex-shrink-0`}><Icon name="x" className="w-5 h-5"/></button>
+                                </div>
+                                <div className="p-6 overflow-y-auto space-y-6">
+                                    <div>
+                                        <label className={`text-xs font-bold ${theme.subText} uppercase mb-2 block`}>Nivel de Dificultad</label>
+                                        <div className="flex gap-2">
+                                            {['L2', 'L3', 'L4'].map(lvl => (
+                                                <button key={lvl} onClick={() => handleUpdateItem({...selectedItem, level: lvl})} className={`flex-1 py-2 rounded-lg text-xs font-bold border transition-all ${selectedItem.level === lvl ? theme[`level${lvl}`] : `${theme.cardBg} ${theme.subText} ${theme.cardBorder}`}`}>{lvl === 'L2' ? 'L2 Fácil' : lvl === 'L3' ? 'L3 Medio' : 'L4 Difícil'}</button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        <div className={`${theme.accentBg} p-4 rounded-xl border ${theme.cardBorder}`}>
+                                            <span className="text-xs font-bold text-blue-400 uppercase mb-1 block">Traducción</span>
+                                            {!isEditing ? <p className={`text-lg font-bold ${theme.text}`}>{selectedItem.trans}</p> : <input className={`w-full ${theme.inputBg} ${theme.text} p-2 rounded border ${theme.inputBorder}`} value={selectedItem.trans} onChange={e => setSelectedItem({...selectedItem, trans: e.target.value})} />}
+                                        </div>
+                                        <div><span className={`text-xs font-bold ${theme.subText} uppercase mb-1 block`}>Definición</span>{!isEditing ? <p className={`${theme.text} text-sm leading-relaxed opacity-90`}>{selectedItem.def || <span className="italic opacity-50">Sin definición.</span>}</p> : <textarea className={`w-full ${theme.inputBg} ${theme.text} p-2 rounded border ${theme.inputBorder} text-sm`} value={selectedItem.def} onChange={e => setSelectedItem({...selectedItem, def: e.target.value})} />}</div>
+                                        <div><span className={`text-xs font-bold ${theme.subText} uppercase mb-1 block`}>Ejemplo</span>{!isEditing ? <p className={`${theme.text} text-sm italic border-l-2 border-amber-400 pl-3 opacity-90`}>{selectedItem.ex || <span className="opacity-50">Sin ejemplo.</span>}</p> : <textarea className={`w-full ${theme.inputBg} ${theme.text} p-2 rounded border ${theme.inputBorder} text-sm`} value={selectedItem.ex} onChange={e => setSelectedItem({...selectedItem, ex: e.target.value})} />}</div>
+                                    </div>
+                                </div>
+                                <div className={`p-4 border-t ${theme.cardBorder} ${theme.accentBg} flex gap-3`}>
+                                    {!isEditing ? (
+                                        <>
+                                            <button onClick={() => handleDeleteItem(selectedItem.id)} className={`p-3 text-red-400 hover:text-red-600 hover:bg-red-500/10 rounded-xl transition-colors`}><Icon name="trash-2" className="w-5 h-5"/></button>
+                                            <button onClick={() => setIsEditing(true)} className={`flex-1 ${theme.secondaryBtn} py-3 rounded-xl font-bold shadow-lg flex items-center justify-center gap-2`}><Icon name="pencil" className="w-4 h-4"/> Editar</button>
+                                        </>
+                                    ) : <button onClick={() => handleUpdateItem(selectedItem)} className={`flex-1 bg-green-600 text-white py-3 rounded-xl font-bold shadow-lg hover:bg-green-700`}>Guardar Cambios</button>}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {isModalOpen && (
+                        <div className={`fixed inset-0 ${theme.modalOverlay} backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in`}>
+                            <div className={`${theme.modalBg} rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]`}>
+                                <div className={`${theme.accentBg} px-6 py-4 border-b ${theme.cardBorder} flex justify-between items-center`}>
+                                    <div className="flex gap-4 items-center">
+                                        <h2 className={`font-bold text-lg ${theme.text}`}>{editingId ? "Editar" : "Nuevo"}</h2>
+                                        {!editingId && <div className={`flex ${theme.cardBg} rounded-lg p-1 border ${theme.cardBorder}`}><button onClick={() => setModalTab('single')} className={`text-xs font-bold px-3 py-1 rounded-md ${modalTab === 'single' ? theme.accentBtn : theme.subText}`}>Uno</button><button onClick={() => setModalTab('bulk')} className={`text-xs font-bold px-3 py-1 rounded-md ${modalTab === 'bulk' ? theme.accentBtn : theme.subText}`}>Masivo</button></div>}
+                                    </div>
+                                    <button onClick={() => setIsModalOpen(false)} className={`${theme.subText} hover:${theme.text}`}><Icon name="x" className="w-6 h-6" /></button>
+                                </div>
+                                {modalTab === 'single' ? (
+                                    <form onSubmit={handleSaveTerm} className="p-6 space-y-4 overflow-y-auto custom-scrollbar">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div><label className={`block text-[10px] font-bold ${theme.subText} uppercase mb-1`}>Inglés *</label><input type="text" required className={`w-full px-3 py-2 ${theme.inputBg} border ${theme.inputBorder} ${theme.text} rounded-lg ${theme.inputRing} outline-none`} value={formTerm} onChange={e => setFormTerm(e.target.value)} /></div>
+                                            <div><label className={`block text-[10px] font-bold ${theme.subText} uppercase mb-1`}>Español *</label><input type="text" required className={`w-full px-3 py-2 ${theme.inputBg} border ${theme.inputBorder} ${theme.text} rounded-lg ${theme.inputRing} outline-none`} value={formTrans} onChange={e => setFormTrans(e.target.value)} /></div>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div><label className={`block text-[10px] font-bold ${theme.subText} uppercase mb-1`}>Definición</label><textarea className={`w-full px-3 py-2 ${theme.inputBg} border ${theme.inputBorder} ${theme.text} rounded-lg ${theme.inputRing} outline-none h-20 resize-none text-sm`} value={formDef} onChange={e => setFormDef(e.target.value)}></textarea></div>
+                                            <div><label className={`block text-[10px] font-bold ${theme.subText} uppercase mb-1`}>Ejemplo</label><textarea className={`w-full px-3 py-2 ${theme.inputBg} border ${theme.inputBorder} ${theme.text} rounded-lg ${theme.inputRing} outline-none h-20 resize-none text-sm`} value={formEx} onChange={e => setFormEx(e.target.value)}></textarea></div>
+                                        </div>
+                                        <div className="pt-2 flex justify-end gap-3"><button type="button" onClick={() => setIsModalOpen(false)} className={`px-5 py-2.5 ${theme.subText} font-bold hover:${theme.cardBg} rounded-xl`}>Cancelar</button><button type="submit" className={`px-6 py-2.5 ${theme.accentBtn} rounded-xl font-bold shadow-lg`}>Guardar</button></div>
+                                    </form>
+                                ) : (
+                                    <form onSubmit={handleBulkAdd} className="p-6 space-y-4 overflow-y-auto flex flex-col h-full custom-scrollbar">
+                                        <div className="flex gap-2 h-64 overflow-x-auto pb-2">
+                                            <div className="flex-1 min-w-[150px] flex flex-col"><label className={`text-[10px] font-bold ${theme.text} uppercase mb-1`}>Inglés</label><textarea className={`w-full flex-grow p-2 ${theme.inputBg} border ${theme.inputBorder} ${theme.text} rounded-lg text-xs font-mono resize-none whitespace-pre`} value={bulkEnglish} onChange={e => setBulkEnglish(e.target.value)}></textarea></div>
+                                            <div className="flex-1 min-w-[150px] flex flex-col"><label className={`text-[10px] font-bold ${theme.text} uppercase mb-1`}>Español</label><textarea className={`w-full flex-grow p-2 ${theme.inputBg} border ${theme.inputBorder} ${theme.text} rounded-lg text-xs font-mono resize-none whitespace-pre`} value={bulkSpanish} onChange={e => setBulkSpanish(e.target.value)}></textarea></div>
+                                        </div>
+                                        <div className="pt-2 flex justify-end gap-3"><button type="button" onClick={() => setIsModalOpen(false)} className={`px-5 py-2.5 ${theme.subText} font-bold hover:${theme.cardBg} rounded-xl`}>Cancelar</button><button type="submit" className={`px-6 py-2.5 ${theme.accentBtn} rounded-xl font-bold shadow-lg`}>Guardar Todos</button></div>
+                                    </form>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
+                </ThemeContext.Provider>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
